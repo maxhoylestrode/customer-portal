@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ChevronDown, ChevronRight, LayoutGrid, List, Lock, Plus, Search, Target, Trophy, X } from 'lucide-react';
 import api from '../api';
@@ -8,9 +8,9 @@ import useTeamUsers from '../hooks/useTeamUsers';
 import LeadCard from '../components/pipeline/LeadCard';
 import LeadFormModal from '../components/pipeline/LeadFormModal';
 import LostReasonModal from '../components/pipeline/LostReasonModal';
-import ConvertLeadModal from '../components/pipeline/ConvertLeadModal';
 import PipelineSummary from '../components/pipeline/PipelineSummary';
-import { markLost, moveStage } from '../components/pipeline/actions';
+import { markLost, moveStage, winLead } from '../components/pipeline/actions';
+import { wonToast } from '../components/pipeline/wonToast';
 import DueDate from '../components/tasks/DueDate';
 import { Avatar } from '../components/tasks/AssigneeAvatars';
 import { apiError } from '../constants/tasks';
@@ -39,6 +39,7 @@ function readView() {
 
 export default function PipelinePage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const get = (k) => searchParams.get(k) || '';
 
@@ -51,7 +52,6 @@ export default function PipelinePage() {
   const [collapsed, setCollapsed] = useState({});
   const [form, setForm] = useState({ open: false, stage: 'target' });
   const [lostFor, setLostFor] = useState(null);
-  const [convertFor, setConvertFor] = useState(null);
   const [dragId, setDragId] = useState(null);
   const [overStage, setOverStage] = useState(null);
   const requestId = useRef(0);
@@ -125,11 +125,15 @@ export default function PipelinePage() {
       return prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l));
     });
 
-  // Drag/drop or select: Lost asks for a reason, Won offers to convert.
+  // Drag/drop or select: Lost asks for a reason, Won creates the client.
   const changeStage = async (lead, stage) => {
     if (lead.stage === stage) return;
     if (!lead.canEdit) {
       toast.error('You can only move leads you created');
+      return;
+    }
+    if (lead.convertedClientId) {
+      toast.error('This lead is already a client, so its stage is locked');
       return;
     }
     if (stage === 'lost') {
@@ -139,18 +143,17 @@ export default function PipelinePage() {
     const before = lead;
     setLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...l, stage } : l)));
     try {
-      const updated = await moveStage(lead, stage);
       if (stage === 'won') {
-        setConvertFor(updated);
-        // keep it visible until the convert prompt is dealt with
-        setLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...l, ...updated } : l)));
+        const res = await winLead(lead);
+        replaceLead(res.lead);
+        wonToast(lead.businessName, res.clientId, navigate);
       } else {
-        replaceLead(updated);
+        replaceLead(await moveStage(lead, stage));
       }
       reloadSummary();
     } catch (err) {
       setLeads((prev) => prev.map((l) => (l.id === lead.id ? before : l)));
-      toast.error(apiError(err, 'Could not move the lead'));
+      toast.error(apiError(err, stage === 'won' ? 'Could not create the client' : 'Could not move the lead'));
     }
   };
 
@@ -446,15 +449,6 @@ export default function PipelinePage() {
         }}
       />
       <LostReasonModal open={!!lostFor} lead={lostFor} onCancel={() => setLostFor(null)} onConfirm={confirmLost} />
-      <ConvertLeadModal
-        open={!!convertFor}
-        lead={convertFor}
-        onClose={() => {
-          setConvertFor(null);
-          reload();
-        }}
-        onConverted={() => setConvertFor(null)}
-      />
     </div>
   );
 }

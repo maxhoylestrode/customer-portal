@@ -14,3 +14,10 @@ export async function markLost(lead, lostReason, note) {
   const withNote = await api.post(`/leads/${lead.id}/activities`, { type: 'note', body: note });
   return withNote.data;
 }
+
+// Won = signed: creates the client from the lead's details straight away and
+// links the two. Returns { lead, clientId, taskId }.
+export async function winLead(lead) {
+  const res = await api.post(`/leads/${lead.id}/convert`, {});
+  return res.data;
+}
