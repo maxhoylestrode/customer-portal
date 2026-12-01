@@ -40,6 +40,8 @@ import StaffTaskDetailPage from './staff/pages/TaskDetailPage';
 import StaffFilesPage from './staff/pages/FilesPage';
 import StaffNotesPage from './staff/pages/NotesPage';
 import StaffSettingsPage from './staff/pages/SettingsPage';
+import StaffPipelinePage from './staff/pages/PipelinePage';
+import StaffLeadDetailPage from './staff/pages/LeadDetailPage';
 
 // Misc
 import NotFoundPage from './pages/NotFoundPage';
@@ -120,6 +122,8 @@ export default function App() {
                 <Route path="/staff/tasks/:id" element={<StaffTaskDetailPage />} />
                 <Route path="/staff/clients" element={<StaffClientsPage />} />
                 <Route path="/staff/clients/:id" element={<StaffClientDetailPage />} />
+                <Route path="/staff/pipeline" element={<StaffPipelinePage />} />
+                <Route path="/staff/pipeline/:id" element={<StaffLeadDetailPage />} />
                 <Route path="/staff/calendar" element={<StaffCalendarPage />} />
                 <Route path="/staff/files" element={<StaffFilesPage />} />
                 <Route path="/staff/notes" element={<StaffNotesPage />} />

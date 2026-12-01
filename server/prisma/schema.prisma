@@ -53,6 +53,10 @@ model User {
   storageAccess     StorageFileAccess[]
   // links a client-role portal login to the staff-managed Client profile
   clientProfile     Client?             @relation("ClientPortalUser")
+  // sales pipeline
+  ownedLeads        Lead[]              @relation("LeadOwner")
+  createdLeads      Lead[]              @relation("LeadCreator")
+  leadActivities    LeadActivity[]      @relation("LeadActivityAuthor")
 
   @@map("users")
 }
@@ -181,6 +185,8 @@ model Client {
   noteEntries Note[]
   salesPerson User?     @relation("SalesPerson", fields: [salesPersonId], references: [id], onDelete: SetNull)
   portalUser  User?     @relation("ClientPortalUser", fields: [portalUserId], references: [id], onDelete: SetNull)
+  // the pipeline lead this client was converted from, if any
+  sourceLead  Lead?
 
   @@map("clients")
 }
@@ -396,4 +402,70 @@ model GeneralNote {
   author User? @relation(fields: [createdBy], references: [id], onDelete: SetNull)
 
   @@map("general_notes")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Sales pipeline (staff only; clients never see these)
+// Allowed values live in server/src/constants/pipeline.ts.
+// ─────────────────────────────────────────────────────────────
+
+model Lead {
+  id                Int       @id @default(autoincrement())
+  businessName      String    @map("business_name")
+  contactName       String?   @map("contact_name")
+  email             String?
+  phone             String?
+  website           String?
+  // referral | cold_outreach | website | linkedin | networking | other
+  source            String    @default("other")
+  // any of: website | maintenance | hosting | seo | design | other
+  services          String[]  @default([])
+  // target | contacted | proposal | negotiating | won | lost
+  stage             String    @default("target")
+  // Money is stored in pence to avoid floating point rounding
+  valueOneOff       Int?      @map("value_one_off")
+  valueMonthly      Int?      @map("value_monthly")
+  valueAnnual       Int?      @map("value_annual")
+  nextAction        String?   @map("next_action")
+  // stored as UTC midnight for the day, like task due dates
+  nextActionDate    DateTime? @map("next_action_date")
+  // the nextActionDate we last sent a push reminder for (so a new date re-arms it)
+  reminderSentFor   DateTime? @map("reminder_sent_for")
+  // price | timing | competitor | no_response | not_a_fit | other
+  lostReason        String?   @map("lost_reason")
+  notes             String?
+  ownerId           Int?      @map("owner_id")
+  createdById       Int?      @map("created_by")
+  convertedClientId Int?      @unique @map("converted_client_id")
+  stageChangedAt    DateTime  @default(now()) @map("stage_changed_at")
+  closedAt          DateTime? @map("closed_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  owner           User?          @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy       User?          @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  convertedClient Client?        @relation(fields: [convertedClientId], references: [id], onDelete: SetNull)
+  activities      LeadActivity[]
+
+  @@index([stage])
+  @@index([nextActionDate])
+  @@index([ownerId])
+  @@map("leads")
+}
+
+model LeadActivity {
+  id        Int      @id @default(autoincrement())
+  leadId    Int      @map("lead_id")
+  userId    Int?     @map("user_id")
+  // call | email | meeting | note  (logged by a person)
+  // created | stage_changed | owner_changed | converted  (logged automatically)
+  type      String
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  lead Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  user User? @relation("LeadActivityAuthor", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, createdAt])
+  @@map("lead_activities")
 }
