@@ -226,6 +226,17 @@ Setup:
 
 A subscription that a push service reports as gone (the browser uninstalled, permission revoked, etc.) is deleted automatically the next time a push is attempted against it.
 
+### Sales pipeline
+
+**Staff Portal → Pipeline** tracks prospects from first idea to signed client. Clients never see it.
+
+- **Stages:** Target → Contacted → Proposal sent → Negotiating → Won / Lost. Drag cards on the board, or use the list view.
+- **Values:** one-off, monthly and annual, kept separate (stored in pence).
+- **Next step + date** on every open lead. Overdue ones go red on the board, show in the dashboard's "Needs attention" panel, and send the owner a push reminder (once per date, 8am to 8pm UK time, checked every 15 minutes). Set `LEAD_REMINDERS=off` to disable the reminders.
+- **Lost** always asks for a reason, so the win rate and "why we lose" are answerable later.
+- **Convert to client** creates the Client record from the lead (and optionally the first task), marks it Won and links the two. If the owner is a sales user they become the client's sales person.
+- **Permissions:** everyone internal can see every lead. Admin and staff can edit any lead; sales users can only edit, delete, log activity on and convert leads they created themselves, and can't reassign the owner.
+
 ---
 
 ## API Overview
@@ -274,6 +285,10 @@ Roles: `admin` (full access), `staff` (no client-role restrictions), `sales` (bl
 | `GET/POST /api/general-notes`, `PUT/DELETE /api/general-notes/:id` | Team notes (public or private) |
 | `GET/POST /api/meetings/available-slots`, `DELETE /api/meetings/available-slots/:id` | Calendar availability |
 | `GET/POST /api/meetings`, `PUT/DELETE /api/meetings/:id` | Booked meetings |
+| `GET/POST /api/leads`, `GET/PUT/DELETE /api/leads/:id` | Sales pipeline leads (sales users: edit only their own) |
+| `GET /api/leads/summary`, `GET /api/leads/follow-ups` | Pipeline numbers strip; your follow-ups due this week |
+| `POST /api/leads/:id/activities`, `DELETE /api/leads/:id/activities/:activityId` | Log a call/email/meeting/note on a lead |
+| `POST /api/leads/:id/convert` | Turn a lead into a client (optionally with a first task) |
 | `GET /api/users` | List internal accounts (assignee pickers) |
 | `GET /api/search?q=` | Global search across clients, notes, and (role-permitting) tickets/projects |
 | `GET /api/push/vapid-public-key` | Public key the browser needs to subscribe |

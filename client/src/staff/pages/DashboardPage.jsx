@@ -16,6 +16,7 @@ import StackedBar from '../components/dashboard/StackedBar';
 import WorkloadBars from '../components/dashboard/WorkloadBars';
 import MonthBars from '../components/dashboard/MonthBars';
 import DashboardSkeleton from '../components/dashboard/DashboardSkeleton';
+import FollowUpsCard, { followUpCounts, useLeadFollowUps } from '../components/dashboard/FollowUpsCard';
 import { STATUSES, statusOf } from '../constants/tasks';
 
 const TICKET_SEGMENTS = {
@@ -36,6 +37,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [showTaskForm, setShowTaskForm] = useState(false);
 
+  const followUps = useLeadFollowUps();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['dashboard-overview'],
     queryFn: () => api.get('/dashboard/overview').then((r) => r.data),
@@ -84,7 +86,10 @@ export default function DashboardPage() {
       </div>
 
       {/* 1. Does anything need me right now? */}
-      {data.attention && <AttentionPanel attention={data.attention} />}
+      {data.attention && <AttentionPanel attention={data.attention} followUps={followUpCounts(followUps.data)} />}
+
+      {/* Sales follow-ups due (only shows when there are some) */}
+      <FollowUpsCard />
 
       {/* 2. How are we doing? */}
       <div className={`grid grid-cols-2 gap-4 ${data.kpis.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
