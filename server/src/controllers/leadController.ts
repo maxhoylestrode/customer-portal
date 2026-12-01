@@ -544,7 +544,6 @@ export async function convert(req: Request, res: Response, next: NextFunction) {
     const lead = await loadForEdit(user, id);
 
     if (lead.convertedClientId) throw new AppError('This lead is already a client', 409);
-    if (lead.stage === 'lost') throw new AppError('Move the lead out of Lost before converting it', 400);
 
     const createTask = req.body.createTask === true && user.role !== 'sales';
     let taskName = '';

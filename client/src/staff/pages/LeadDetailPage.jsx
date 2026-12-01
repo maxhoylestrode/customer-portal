@@ -24,7 +24,8 @@ import { useAuth } from '../context/AuthContext';
 import LeadFormModal from '../components/pipeline/LeadFormModal';
 import LostReasonModal from '../components/pipeline/LostReasonModal';
 import ConvertLeadModal from '../components/pipeline/ConvertLeadModal';
-import { markLost, moveStage } from '../components/pipeline/actions';
+import { markLost, moveStage, winLead } from '../components/pipeline/actions';
+import { wonToast } from '../components/pipeline/wonToast';
 import DueDate from '../components/tasks/DueDate';
 import { Avatar } from '../components/tasks/AssigneeAvatars';
 import { apiError, dayKey, formatDay } from '../constants/tasks';
@@ -118,11 +119,15 @@ export default function LeadDetailPage() {
     if (next === lead.stage) return;
     if (next === 'lost') return setAskLost(true);
     try {
-      const updated = await moveStage(lead, next);
-      setLead(updated);
-      if (next === 'won') setAskConvert(true);
+      if (next === 'won') {
+        const res = await winLead(lead);
+        setLead(res.lead);
+        wonToast(lead.businessName, res.clientId, navigate);
+      } else {
+        setLead(await moveStage(lead, next));
+      }
     } catch (err) {
-      toast.error(apiError(err, 'Could not move the lead'));
+      toast.error(apiError(err, next === 'won' ? 'Could not create the client' : 'Could not move the lead'));
     }
   };
 

@@ -234,7 +234,7 @@ A subscription that a push service reports as gone (the browser uninstalled, per
 - **Values:** one-off, monthly and annual, kept separate (stored in pence).
 - **Next step + date** on every open lead. Overdue ones go red on the board, show in the dashboard's "Needs attention" panel, and send the owner a push reminder (once per date, 8am to 8pm UK time, checked every 15 minutes). Set `LEAD_REMINDERS=off` to disable the reminders.
 - **Lost** always asks for a reason, so the win rate and "why we lose" are answerable later.
-- **Convert to client** creates the Client record from the lead (and optionally the first task), marks it Won and links the two. If the owner is a sales user they become the client's sales person.
+- **Won = client.** Moving a lead to Won (drag, list dropdown or the lead page) creates the Client from the lead's details straight away and links the two. The "Convert to client" button on a lead also does this, with the option to create their first task at the same time. If the owner is a sales user they become the client's sales person.
 - **Permissions:** everyone internal can see every lead. Admin and staff can edit any lead; sales users can only edit, delete, log activity on and convert leads they created themselves, and can't reassign the owner.
 
 ---
