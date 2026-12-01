@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 
-const lines = (a) =>
+const lines = (a, f = { overdue: 0, today: 0 }) =>
   [
     a.overdueTasks > 0 && {
       key: 'overdue',
@@ -21,11 +21,23 @@ const lines = (a) =>
       text: `${a.ticketsWaiting} ${a.ticketsWaiting === 1 ? 'ticket is' : 'tickets are'} waiting for a reply`,
       href: '/admin/tickets?status=pending',
     },
+    f.overdue > 0 && {
+      key: 'followUpsOverdue',
+      tone: 'red',
+      text: `${f.overdue} sales follow-up${f.overdue === 1 ? ' is' : 's are'} overdue`,
+      href: '/staff/pipeline?mine=1&due=1',
+    },
+    f.today > 0 && {
+      key: 'followUpsToday',
+      tone: 'amber',
+      text: `${f.today} sales follow-up${f.today === 1 ? ' is' : 's are'} due today`,
+      href: '/staff/pipeline?mine=1&due=1',
+    },
   ].filter(Boolean);
 
 // "Does anything need me right now?" Only shows lines with something in them.
-export default function AttentionPanel({ attention }) {
-  const items = lines(attention);
+export default function AttentionPanel({ attention, followUps }) {
+  const items = lines(attention, followUps);
 
   if (items.length === 0) {
     return (
