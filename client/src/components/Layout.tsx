@@ -25,6 +25,7 @@ import {
   ListChecks,
   Sun,
   Moon,
+  Target,
 } from 'lucide-react';
 
 interface NavItem {
@@ -107,6 +108,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const staffNav: NavItem[] = [
     { to: '/staff/tasks', label: 'Tasks', icon: <ListChecks className="w-4 h-4" />, hidden: user?.role === 'sales' },
     { to: '/staff/clients', label: 'Clients', icon: <Building2 className="w-4 h-4" /> },
+    { to: '/staff/pipeline', label: 'Pipeline', icon: <Target className="w-4 h-4" /> },
     { to: '/staff/calendar', label: 'Calendar', icon: <Calendar className="w-4 h-4" />, hidden: user?.role === 'sales' },
     { to: '/staff/files', label: 'Files', icon: <FileStack className="w-4 h-4" /> },
     { to: '/staff/notes', label: 'Notes', icon: <StickyNote className="w-4 h-4" /> },

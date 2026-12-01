@@ -21,6 +21,8 @@ import generalNoteRoutes from './routes/generalNotes';
 import staffUserRoutes from './routes/staffUsers';
 import searchRoutes from './routes/search';
 import pushRoutes from './routes/push';
+import leadRoutes from './routes/leads';
+import { startLeadReminders } from './services/leadReminders';
 import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
@@ -75,6 +77,7 @@ app.use('/api/general-notes', generalNoteRoutes);
 app.use('/api/users', staffUserRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/leads', leadRoutes);
 
 // Single-container deployment: serve the built React client and let it
 // handle client-side routing. Must come after every /api/* mount above so
@@ -107,6 +110,7 @@ app.use(errorHandler);
 
 app.listen(PORT, () => {
   console.log(`Apex Portal API running on http://localhost:${PORT}`);
+  startLeadReminders();
 });
 
 export default app;
