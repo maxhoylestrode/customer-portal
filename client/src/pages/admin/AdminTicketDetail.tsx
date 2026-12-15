@@ -249,12 +249,12 @@ export default function AdminTicketDetail() {
                 </Property>
                 {ticket.client_email && (
                   <Property icon={<Send className="h-4 w-4" />} label="Email">
-                    <span className="truncate text-gray-600">{ticket.client_email}</span>
+                    <span className="block truncate text-gray-600" title={ticket.client_email}>{ticket.client_email}</span>
                   </Property>
                 )}
                 {ticket.website_url && (
                   <Property icon={<Globe className="h-4 w-4" />} label="Website">
-                    <a href={ticket.website_url} target="_blank" rel="noopener noreferrer" className="truncate text-brand-600 hover:underline">
+                    <a href={ticket.website_url} target="_blank" rel="noopener noreferrer" className="block truncate text-brand-600 hover:underline" title={ticket.website_url}>
                       {ticket.website_url}
                     </a>
                   </Property>

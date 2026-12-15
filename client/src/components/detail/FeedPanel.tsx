@@ -27,7 +27,7 @@ export function PanelShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-[32rem] flex-col rounded-xl border border-gray-200 bg-white lg:h-full">
+    <div className="flex h-[32rem] flex-col rounded-xl border border-gray-200 bg-white xl:h-full">
       <div className="flex shrink-0 items-center gap-5 border-b border-gray-100 px-5">
         {tabs ? (
           tabs.map((t) => (

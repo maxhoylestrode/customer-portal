@@ -4,9 +4,9 @@ import React from 'react';
 // the work on the left, a conversation/activity panel pinned on the right.
 export function DetailLayout({ main, panel }: { main: React.ReactNode; panel: React.ReactNode }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]">
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="min-w-0 space-y-5">{main}</div>
-      <aside className="lg:sticky lg:top-4 lg:h-[calc(100vh-9.5rem)] lg:self-start">{panel}</aside>
+      <aside className="xl:sticky xl:top-4 xl:h-[calc(100vh-9.5rem)] xl:self-start">{panel}</aside>
     </div>
   );
 }
@@ -38,7 +38,7 @@ export function Section({
 
 // Label + value rows laid out in two columns, like ClickUp's property block
 export function PropertyGrid({ children }: { children: React.ReactNode }) {
-  return <dl className="grid grid-cols-1 gap-x-10 gap-y-3.5 sm:grid-cols-2">{children}</dl>;
+  return <dl className="grid grid-cols-1 gap-x-10 gap-y-3.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">{children}</dl>;
 }
 
 export function Property({
@@ -51,12 +51,12 @@ export function Property({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-[2rem] items-center gap-3">
+    <div className="flex min-h-[2rem] min-w-0 items-center gap-3">
       <dt className="flex w-24 shrink-0 items-center gap-2 text-sm text-gray-500">
         {icon && <span className="text-gray-400">{icon}</span>}
         {label}
       </dt>
-      <dd className="min-w-0 text-sm text-gray-800">{children}</dd>
+      <dd className="min-w-0 flex-1 text-sm text-gray-800">{children}</dd>
     </div>
   );
 }
