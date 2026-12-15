@@ -85,8 +85,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const { toast } = useToast();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // CRM pages and the combined admin dashboard use the full width
-  const wideLayout = location.pathname.startsWith('/staff') || location.pathname === '/admin';
+  // CRM pages, the combined admin dashboard and the admin ticket detail page
+  // (it's a two-column workspace) use the full width
+  const wideLayout =
+    location.pathname.startsWith('/staff') ||
+    location.pathname === '/admin' ||
+    /^\/admin\/tickets\/[^/]+/.test(location.pathname);
 
   const clientNav: NavGroup[] = [
     {
