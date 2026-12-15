@@ -41,6 +41,36 @@ export interface Attachment {
   uploaded_at: string;
 }
 
+export interface TicketInternalNote {
+  id: number;
+  ticket_id: number;
+  user_id: number | null;
+  note: string;
+  created_at: string;
+  author_name: string;
+}
+
+export type TicketFeedItem =
+  | {
+      kind: 'message';
+      id: string;
+      created_at: string;
+      user_id: number | null;
+      author_name: string;
+      author_role: Role;
+      message: string;
+    }
+  | {
+      kind: 'activity';
+      id: string;
+      created_at: string;
+      user_id: number | null;
+      author_name: string;
+      author_role: Role;
+      action: string;
+      detail: string | null;
+    };
+
 export interface TicketMessage {
   id: number;
   ticket_id: number;

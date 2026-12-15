@@ -39,6 +39,18 @@ const detailInclude = {
     take: 100,
     include: { user: { select: { id: true, name: true } } },
   },
+  // Metadata only: the file bytes (`data`) are never loaded into the task payload
+  attachments: {
+    orderBy: { uploadedAt: 'asc' },
+    select: {
+      id: true,
+      filename: true,
+      mimetype: true,
+      size: true,
+      uploadedAt: true,
+      uploadedBy: { select: { id: true, name: true } },
+    },
+  },
 } satisfies Prisma.ProjectInclude;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
