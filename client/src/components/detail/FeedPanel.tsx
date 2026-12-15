@@ -36,14 +36,14 @@ export function PanelShell({
               type="button"
               onClick={t.onClick}
               className={`-mb-px border-b-2 py-3 text-sm font-semibold transition-colors ${
-                t.active ? 'border-[#0D3040] text-[#0D3040]' : 'border-transparent text-gray-400 hover:text-gray-600'
+                t.active ? 'border-brand-700 text-brand-700' : 'border-transparent text-gray-400 hover:text-gray-600'
               }`}
             >
               {t.label}
             </button>
           ))
         ) : (
-          <h3 className="py-3 text-sm font-semibold text-[#0D3040]">{title}</h3>
+          <h3 className="py-3 text-sm font-semibold text-brand-700">{title}</h3>
         )}
       </div>
       {children}
@@ -106,7 +106,7 @@ export function FeedList({ entries, emptyText }: { entries: FeedEntry[]; emptyTe
                 <span className="min-w-0">
                   <span className="font-medium text-gray-700">{e.mine ? 'You' : e.author}</span> {e.content}
                 </span>
-                <span className="shrink-0 text-gray-400" title={new Date(e.at).toLocaleString('en-GB')}>
+                <span className="num shrink-0 text-gray-400" title={new Date(e.at).toLocaleString('en-GB')}>
                   {time(e.at)}
                 </span>
               </div>
@@ -114,7 +114,7 @@ export function FeedList({ entries, emptyText }: { entries: FeedEntry[]; emptyTe
               <div className="group flex gap-2.5">
                 <span
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                    e.tone === 'internal' ? 'bg-amber-200 text-amber-900' : e.mine ? 'bg-[#0D3040] text-white' : 'bg-gray-200 text-gray-700'
+                    e.tone === 'internal' ? 'bg-amber-200 text-amber-900' : e.mine ? 'bg-brand-700 text-white' : 'bg-gray-200 text-gray-700'
                   }`}
                 >
                   {initials(e.author) || '?'}
@@ -127,7 +127,7 @@ export function FeedList({ entries, emptyText }: { entries: FeedEntry[]; emptyTe
                         {e.badge}
                       </span>
                     )}
-                    <span className="text-xs text-gray-400" title={new Date(e.at).toLocaleString('en-GB')}>
+                    <span className="num text-xs text-gray-400" title={new Date(e.at).toLocaleString('en-GB')}>
                       {time(e.at)}
                     </span>
                     {e.onDelete && (
@@ -192,7 +192,7 @@ export function Composer({
     <div className={`shrink-0 border-t p-3 ${internal ? 'border-amber-200 bg-amber-50/60' : 'border-gray-100'}`}>
       <div
         className={`rounded-lg border bg-white focus-within:ring-2 ${
-          internal ? 'border-amber-300 focus-within:ring-amber-200' : 'border-gray-300 focus-within:ring-[#0D3040]/20'
+          internal ? 'border-amber-300 focus-within:ring-amber-200' : 'border-gray-300 focus-within:ring-brand-500/40'
         }`}
       >
         <textarea
@@ -215,7 +215,7 @@ export function Composer({
             type="button"
             onClick={submit}
             disabled={!draft.trim() || sending}
-            className="flex items-center gap-1.5 rounded-md bg-[#0D3040] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1A5276] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-md bg-brand-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Send className="h-3.5 w-3.5" />
             {submitLabel}

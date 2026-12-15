@@ -41,7 +41,7 @@ export default function Attachments({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="flex items-center gap-1.5 text-xs font-medium text-[#1A5276] hover:underline disabled:opacity-50"
+          className="flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:underline disabled:opacity-50"
         >
           <Upload className="h-3.5 w-3.5" />
           {uploading ? 'Uploading…' : 'Add file'}
@@ -60,7 +60,7 @@ export default function Attachments({
           setDragging(false);
           take(e.dataTransfer.files);
         }}
-        className={`rounded-lg border border-dashed transition-colors ${dragging ? 'border-[#1A5276] bg-blue-50/50' : 'border-gray-200'}`}
+        className={`rounded-lg border border-dashed transition-colors ${dragging ? 'border-brand-600 bg-blue-50/50' : 'border-gray-200'}`}
       >
         {items.length === 0 ? (
           <p className="py-6 text-center text-sm text-gray-400">Drop files here or use “Add file”</p>
@@ -73,12 +73,12 @@ export default function Attachments({
                   href={a.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex min-w-0 flex-1 items-center gap-1 truncate text-sm text-[#0D3040] hover:underline"
+                  className="flex min-w-0 flex-1 items-center gap-1 truncate text-sm text-brand-700 hover:underline"
                 >
                   <span className="truncate">{a.filename}</span>
                   <ExternalLink className="h-3 w-3 shrink-0 text-gray-400" />
                 </a>
-                {a.meta && <span className="hidden text-xs text-gray-400 sm:inline">{a.meta}</span>}
+                {a.meta && <span className="num hidden text-xs text-gray-400 sm:inline">{a.meta}</span>}
                 <button
                   type="button"
                   onClick={() => onDelete(a.id)}

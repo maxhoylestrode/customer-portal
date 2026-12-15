@@ -231,7 +231,7 @@ export default function AdminTicketDetail() {
                   <PillDropdown label="Status" options={STATUS_OPTIONS} value={form.status} original={ticket.status} onChange={(v) => setField('status', v)} />
                 </Property>
                 <Property icon={<User className="h-4 w-4" />} label="Client">
-                  <Link to={`/admin/users/${ticket.user_id}`} className="font-medium text-[#1A5276] hover:underline">
+                  <Link to={`/admin/users/${ticket.user_id}`} className="font-medium text-brand-600 hover:underline">
                     {ticket.company_name || ticket.client_name}
                   </Link>
                 </Property>
@@ -239,13 +239,13 @@ export default function AdminTicketDetail() {
                   <PillDropdown label="Priority" options={PRIORITY_OPTIONS} value={form.priority} original={ticket.priority} onChange={(v) => setField('priority', v)} />
                 </Property>
                 <Property icon={<Calendar className="h-4 w-4" />} label="Submitted">
-                  {formatDate(ticket.created_at)}
+                  <span className="num">{formatDate(ticket.created_at)}</span>
                 </Property>
                 <Property icon={<Target className="h-4 w-4" />} label="Scope">
                   <PillDropdown label="Scope" options={SCOPE_OPTIONS} value={form.scope_flag} original={ticket.scope_flag} onChange={(v) => setField('scope_flag', v)} />
                 </Property>
                 <Property icon={<Clock className="h-4 w-4" />} label="Updated">
-                  {formatDateTime(ticket.updated_at)}
+                  <span className="num">{formatDateTime(ticket.updated_at)}</span>
                 </Property>
                 {ticket.client_email && (
                   <Property icon={<Send className="h-4 w-4" />} label="Email">
@@ -254,7 +254,7 @@ export default function AdminTicketDetail() {
                 )}
                 {ticket.website_url && (
                   <Property icon={<Globe className="h-4 w-4" />} label="Website">
-                    <a href={ticket.website_url} target="_blank" rel="noopener noreferrer" className="truncate text-[#1A5276] hover:underline">
+                    <a href={ticket.website_url} target="_blank" rel="noopener noreferrer" className="truncate text-brand-600 hover:underline">
                       {ticket.website_url}
                     </a>
                   </Property>
@@ -323,7 +323,7 @@ export default function AdminTicketDetail() {
                     <Lock className="h-3.5 w-3.5" />
                     Internal notes
                     {internalCount > 0 && (
-                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium leading-none text-amber-800">
+                      <span className="num rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium leading-none text-amber-800">
                         {internalCount}
                       </span>
                     )}

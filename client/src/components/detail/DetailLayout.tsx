@@ -25,7 +25,7 @@ export function Section({
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-5">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-[#0D3040]">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-brand-700">
           {icon}
           {title}
         </h3>
