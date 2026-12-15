@@ -16,12 +16,12 @@ export default function TaskListMini({ tasks, onChanged }) {
   // id -> status shown while a change is in flight or lingering
   const [local, setLocal] = useState({});
 
-  const setStatus = async (task, status, { undoable = false, progress } = {}) => {
+  const setStatus = async (task, status, { undoable = false } = {}) => {
     const before = local[task.id] ?? task.status;
     if (before === status) return;
     setLocal((m) => ({ ...m, [task.id]: status }));
     try {
-      await api.put(`/projects/${task.id}`, progress === undefined ? { status } : { status, progress });
+      await api.put(`/projects/${task.id}`, { status });
     } catch (err) {
       setLocal((m) => ({ ...m, [task.id]: before }));
       toast.error(apiError(err, 'Could not change the status'));
@@ -39,8 +39,7 @@ export default function TaskListMini({ tasks, onChanged }) {
               className="font-medium text-brand-500 hover:underline"
               onClick={() => {
                 toast.dismiss(t.id);
-                // Completing sets progress to 100%, so put the old value back too
-                setStatus({ ...task, status }, before, { progress: task.progress });
+                setStatus({ ...task, status }, before);
               }}
             >
               Undo
@@ -73,7 +72,7 @@ export default function TaskListMini({ tasks, onChanged }) {
               aria-checked={done}
               aria-label={done ? `Mark "${t.name}" as not done` : `Mark "${t.name}" as done`}
               title={done ? 'Mark as not done' : 'Mark as done'}
-              onClick={() => (done ? setStatus(t, t.status, { progress: t.progress }) : setStatus(t, 'complete', { undoable: true }))}
+              onClick={() => (done ? setStatus(t, t.status) : setStatus(t, 'complete', { undoable: true }))}
               className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors ${
                 done
                   ? 'border-emerald-500 bg-emerald-500 text-white'

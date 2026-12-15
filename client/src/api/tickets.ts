@@ -1,5 +1,5 @@
 import api from './axios';
-import { Ticket, Attachment, TicketMessage } from '../types';
+import { Ticket, Attachment, TicketMessage, TicketInternalNote, TicketFeedItem } from '../types';
 
 export const ticketsApi = {
   getAll: (params?: { status?: string; scope_flag?: string; client_id?: number }) =>
@@ -29,6 +29,20 @@ export const ticketsApi = {
   getMessages: (ticketId: number) =>
     api.get<{ messages: TicketMessage[] }>(`/tickets/${ticketId}/messages`),
 
+  // Chat messages and the change log, interleaved oldest to newest
+  getFeed: (ticketId: number) =>
+    api.get<{ items: TicketFeedItem[] }>(`/tickets/${ticketId}/feed`),
+
   sendMessage: (ticketId: number, message: string) =>
     api.post<{ message: TicketMessage }>(`/tickets/${ticketId}/messages`, { message }),
+
+  // Admin-only; the server rejects these for clients
+  getInternalNotes: (ticketId: number) =>
+    api.get<{ notes: TicketInternalNote[] }>(`/tickets/${ticketId}/internal-notes`),
+
+  addInternalNote: (ticketId: number, note: string) =>
+    api.post<{ note: TicketInternalNote }>(`/tickets/${ticketId}/internal-notes`, { note }),
+
+  deleteInternalNote: (ticketId: number, noteId: number) =>
+    api.delete(`/tickets/${ticketId}/internal-notes/${noteId}`),
 };

@@ -2,19 +2,23 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ticketsApi } from '../../api/tickets';
+import { useAuth } from '../../hooks/useAuth';
 import { PageHeader } from '../../components/Layout';
-import StatusBadge from '../../components/StatusBadge';
-import PriorityBadge from '../../components/PriorityBadge';
 import { PageSpinner } from '../../components/Spinner';
 import Spinner from '../../components/Spinner';
 import Modal from '../../components/Modal';
 import { useToast } from '../../components/Toast';
-import TicketChat from '../../components/TicketChat';
-import PillSelect, { STATUS_OPTIONS, SCOPE_OPTIONS, PRIORITY_OPTIONS } from '../../components/PillSelect';
-import { formatDate, getScopeLabel } from '../../utils/formatters';
+import { STATUS_OPTIONS, SCOPE_OPTIONS, PRIORITY_OPTIONS } from '../../components/PillSelect';
+import { DetailLayout, Section, PropertyGrid, Property } from '../../components/detail/DetailLayout';
+import PillDropdown from '../../components/detail/PillDropdown';
+import { PanelShell, FeedList, Composer, FeedEntry } from '../../components/detail/FeedPanel';
+import Attachments from '../../components/detail/Attachments';
+import InternalNotesPanel, { internalNotesKey } from '../../components/detail/InternalNotesPanel';
+import { describeActivity } from '../../components/detail/TicketActivityText';
+import { formatDate, formatDateTime } from '../../utils/formatters';
 import {
-  Paperclip, Trash2, ExternalLink, FileText, X,
-  Send, User, AlertCircle, CheckCircle2, Tag, ArrowRightLeft,
+  Trash2, FileText, Send, User, AlertCircle, CheckCircle2, ArrowRightLeft, Eye,
+  CircleDot, Flag, Target, Calendar, Clock, Globe, Lock,
 } from 'lucide-react';
 
 interface FormState {
@@ -23,43 +27,75 @@ interface FormState {
   priority: string;
 }
 
+const FEED_POLL_MS = 4000;
+
 export default function AdminTicketDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [tab, setTab] = useState<'comments' | 'internal'>('comments');
 
-  // Local pending state — only committed on button click
+  // Local pending state, only committed on the Update Ticket button
   const [form, setForm] = useState<FormState | null>(null);
   const [notesValue, setNotesValue] = useState<string | null>(null);
 
+  const ticketId = Number(id);
+
   const { data, isLoading } = useQuery({
     queryKey: ['admin-ticket', id],
-    queryFn: () => ticketsApi.getById(Number(id)),
+    queryFn: () => ticketsApi.getById(ticketId),
   });
 
-  // Sync form with server state when data arrives or refreshes after save
+  const { data: feedData } = useQuery({
+    queryKey: ['ticket-feed', ticketId],
+    queryFn: () => ticketsApi.getFeed(ticketId),
+    refetchInterval: FEED_POLL_MS,
+  });
+
+  // Only used for the tab count; the panel itself shares the same query key
+  const { data: internalData } = useQuery({
+    queryKey: internalNotesKey(ticketId),
+    queryFn: () => ticketsApi.getInternalNotes(ticketId),
+  });
+
+  // Sync the form with server state when the saved values change. Keyed on the
+  // three fields (not the whole response) so refetches triggered by uploads or
+  // chat don't wipe changes you haven't saved yet.
+  const loaded = data?.data?.ticket;
   useEffect(() => {
-    if (data?.data?.ticket) {
-      const { ticket } = data.data;
-      setForm({ status: ticket.status, scope_flag: ticket.scope_flag, priority: ticket.priority });
+    if (loaded) {
+      setForm({ status: loaded.status, scope_flag: loaded.scope_flag, priority: loaded.priority });
     }
-  }, [data]);
+  }, [loaded?.status, loaded?.scope_flag, loaded?.priority]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const errorMessage = (err: unknown, fallback: string) =>
+    (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
+
+  const refreshFeed = () => queryClient.invalidateQueries({ queryKey: ['ticket-feed', ticketId] });
 
   const updateMutation = useMutation({
-    mutationFn: (updates: Record<string, unknown>) => ticketsApi.update(Number(id), updates as never),
+    mutationFn: (updates: Record<string, unknown>) => ticketsApi.update(ticketId, updates as never),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-ticket', id] });
       queryClient.invalidateQueries({ queryKey: ['admin-tickets'] });
+      refreshFeed(); // the change log entries show up straight away
       toast('Ticket updated', 'success');
       setNotesValue(null);
     },
     onError: () => toast('Failed to update ticket', 'error'),
   });
 
+  const sendMutation = useMutation({
+    mutationFn: (message: string) => ticketsApi.sendMessage(ticketId, message),
+    onSuccess: refreshFeed,
+    onError: (err) => toast(errorMessage(err, 'Failed to send message'), 'error'),
+  });
+
   const deleteMutation = useMutation({
-    mutationFn: () => ticketsApi.delete(Number(id)),
+    mutationFn: () => ticketsApi.delete(ticketId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-tickets'] });
       toast('Ticket deleted', 'success');
@@ -68,10 +104,25 @@ export default function AdminTicketDetail() {
     onError: () => toast('Failed to delete ticket', 'error'),
   });
 
-  const deleteAttachmentMutation = useMutation({
-    mutationFn: (attachmentId: number) => ticketsApi.deleteAttachment(Number(id), attachmentId),
+  const uploadMutation = useMutation({
+    mutationFn: (files: File[]) => {
+      const fd = new FormData();
+      files.forEach((f) => fd.append('attachments', f));
+      return ticketsApi.uploadAttachment(ticketId, fd);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-ticket', id] });
+      refreshFeed();
+      toast('File uploaded', 'success');
+    },
+    onError: (err) => toast(errorMessage(err, 'Failed to upload file'), 'error'),
+  });
+
+  const deleteAttachmentMutation = useMutation({
+    mutationFn: (attachmentId: number) => ticketsApi.deleteAttachment(ticketId, attachmentId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-ticket', id] });
+      refreshFeed();
       toast('Attachment removed', 'success');
     },
     onError: () => toast('Failed to remove attachment', 'error'),
@@ -89,24 +140,47 @@ export default function AdminTicketDetail() {
   if (form.scope_flag !== ticket.scope_flag) changes.scope_flag = form.scope_flag;
   if (form.priority !== ticket.priority) changes.priority = form.priority;
   if (notes !== (ticket.admin_notes || '')) changes.admin_notes = notes;
-  const hasChanges = Object.keys(changes).length > 0;
-  const willSendEmail = 'status' in changes;
   const changeCount = Object.keys(changes).length;
+  const hasChanges = changeCount > 0;
+  const willSendEmail = 'status' in changes;
 
   function handleUpdate() {
     if (!hasChanges) return;
     updateMutation.mutate(changes);
   }
 
-  function setField(field: keyof FormState, value: string) {
-    setForm((prev) => prev ? { ...prev, [field]: value } : prev);
+  function discard() {
+    setForm({ status: ticket.status, scope_flag: ticket.scope_flag, priority: ticket.priority });
+    setNotesValue(null);
   }
 
-  const scopeLabel: Record<string, string> = {
-    unknown: 'Unknown',
-    in_scope: 'In Scope',
-    out_of_scope: 'Out of Scope',
-  };
+  function setField(field: keyof FormState, value: string) {
+    setForm((prev) => (prev ? { ...prev, [field]: value } : prev));
+  }
+
+  // Chat messages and the change log, as one feed
+  const entries: FeedEntry[] = (feedData?.data.items ?? []).map((item) =>
+    item.kind === 'message'
+      ? {
+          id: item.id,
+          kind: 'comment',
+          at: item.created_at,
+          author: item.author_name,
+          mine: item.user_id === user?.id,
+          badge: item.author_role === 'client' ? 'Client' : undefined,
+          content: item.message,
+        }
+      : {
+          id: item.id,
+          kind: 'event',
+          at: item.created_at,
+          author: item.author_name,
+          mine: item.user_id === user?.id,
+          content: describeActivity(item.action, item.detail),
+        }
+  );
+
+  const internalCount = internalData?.data.notes.length ?? 0;
 
   return (
     <div>
@@ -117,196 +191,165 @@ export default function AdminTicketDetail() {
           { label: `#${ticket.id}`, to: `/admin/tickets/${ticket.id}` },
         ]}
         action={
-          <button
-            onClick={() => setDeleteOpen(true)}
-            className="btn-danger flex items-center gap-2 text-sm py-1.5"
-          >
-            <Trash2 className="w-4 h-4" />
-            Delete
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleUpdate}
+              disabled={!hasChanges || updateMutation.isPending}
+              className="btn-primary text-sm py-1.5 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {updateMutation.isPending ? (
+                <Spinner className="w-4 h-4" />
+              ) : willSendEmail ? (
+                <Send className="w-4 h-4" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
+              Update Ticket
+              {hasChanges && (
+                <span className="bg-white/20 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">{changeCount}</span>
+              )}
+            </button>
+            <button
+              onClick={() => setDeleteOpen(true)}
+              className="btn-danger flex items-center gap-2 text-sm py-1.5"
+              aria-label="Delete ticket"
+            >
+              <Trash2 className="w-4 h-4" />
+              Delete
+            </button>
+          </div>
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* ── Main content ── */}
-        <div className="lg:col-span-2 space-y-5">
-
-          {/* Description */}
-          <div className="card px-5 py-5 border-l-4 border-brand-700">
-            <h3 className="font-semibold text-brand-700 mb-3 text-sm flex items-center gap-2">
-              <FileText className="w-4 h-4" />
-              Description
-            </h3>
-            <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{ticket.description}</p>
-          </div>
-
-          {/* Admin notes */}
-          <div className="card px-5 py-5">
-            <h3 className="font-semibold text-brand-700 mb-1 text-sm">
-              Admin Notes{' '}
-              <span className="font-normal text-gray-400 text-xs">(visible to client)</span>
-            </h3>
-            <p className="text-xs text-gray-400 mb-3">
-              These notes will be shown to the client on their ticket view.
-            </p>
-            <textarea
-              rows={4}
-              className="input resize-none"
-              placeholder="Add notes visible to the client here…"
-              value={notes}
-              onChange={(e) => setNotesValue(e.target.value)}
-            />
-            {notes !== (ticket.admin_notes || '') && (
-              <p className="text-xs text-amber-600 flex items-center gap-1 mt-2">
-                <AlertCircle className="w-3 h-3" />
-                Unsaved — click <strong className="mx-0.5">Update Ticket</strong> to save
-              </p>
-            )}
-          </div>
-
-          {/* Attachments */}
-          <div className="card px-5 py-5">
-            <h3 className="font-semibold text-brand-700 mb-3 text-sm flex items-center gap-2">
-              <Paperclip className="w-4 h-4" />
-              Attachments
-              <span className="text-gray-400 font-normal ml-0.5">({attachments.length})</span>
-            </h3>
-            {attachments.length === 0 ? (
-              <p className="text-sm text-gray-400 italic">No attachments</p>
-            ) : (
-              <ul className="space-y-2">
-                {attachments.map((att) => (
-                  <li
-                    key={att.id}
-                    className="flex items-center gap-3 bg-gray-50 rounded-lg px-3 py-2.5 hover:bg-gray-100 transition-colors"
-                  >
-                    <FileText className="w-4 h-4 text-gray-400 shrink-0" />
-                    <a
-                      href={`/api/tickets/${att.ticket_id}/attachments/${att.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm text-brand-700 flex-1 truncate hover:underline flex items-center gap-1"
-                    >
-                      {att.filename}
-                      <ExternalLink className="w-3 h-3 text-gray-400" />
+      <DetailLayout
+        main={
+          <>
+            {/* Properties: click a pill to change it, then Update Ticket */}
+            <div className="rounded-xl border border-gray-200 bg-white p-5">
+              <PropertyGrid>
+                <Property icon={<CircleDot className="h-4 w-4" />} label="Status">
+                  <PillDropdown label="Status" options={STATUS_OPTIONS} value={form.status} original={ticket.status} onChange={(v) => setField('status', v)} />
+                </Property>
+                <Property icon={<User className="h-4 w-4" />} label="Client">
+                  <Link to={`/admin/users/${ticket.user_id}`} className="font-medium text-brand-600 hover:underline">
+                    {ticket.company_name || ticket.client_name}
+                  </Link>
+                </Property>
+                <Property icon={<Flag className="h-4 w-4" />} label="Priority">
+                  <PillDropdown label="Priority" options={PRIORITY_OPTIONS} value={form.priority} original={ticket.priority} onChange={(v) => setField('priority', v)} />
+                </Property>
+                <Property icon={<Calendar className="h-4 w-4" />} label="Submitted">
+                  <span className="num">{formatDate(ticket.created_at)}</span>
+                </Property>
+                <Property icon={<Target className="h-4 w-4" />} label="Scope">
+                  <PillDropdown label="Scope" options={SCOPE_OPTIONS} value={form.scope_flag} original={ticket.scope_flag} onChange={(v) => setField('scope_flag', v)} />
+                </Property>
+                <Property icon={<Clock className="h-4 w-4" />} label="Updated">
+                  <span className="num">{formatDateTime(ticket.updated_at)}</span>
+                </Property>
+                {ticket.client_email && (
+                  <Property icon={<Send className="h-4 w-4" />} label="Email">
+                    <span className="truncate text-gray-600">{ticket.client_email}</span>
+                  </Property>
+                )}
+                {ticket.website_url && (
+                  <Property icon={<Globe className="h-4 w-4" />} label="Website">
+                    <a href={ticket.website_url} target="_blank" rel="noopener noreferrer" className="truncate text-brand-600 hover:underline">
+                      {ticket.website_url}
                     </a>
-                    <button
-                      onClick={() => deleteAttachmentMutation.mutate(att.id)}
-                      disabled={deleteAttachmentMutation.isPending}
-                      className="text-gray-300 hover:text-red-500 transition-colors"
-                      title="Remove attachment"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+                  </Property>
+                )}
+              </PropertyGrid>
 
-          {/* Chat */}
-          <TicketChat ticketId={ticket.id} />
-        </div>
-
-        {/* ── Sidebar ── */}
-        <div className="space-y-4">
-
-          {/* Manage Ticket */}
-          <div className="card px-5 py-5 space-y-4">
-            <h3 className="font-semibold text-brand-700 text-sm border-b border-gray-100 pb-3 flex items-center gap-2">
-              <Tag className="w-4 h-4" />
-              Manage Ticket
-            </h3>
-
-            {/* Current live badges */}
-            <div className="flex flex-wrap gap-2 py-1">
-              <StatusBadge status={ticket.status} />
-              <PriorityBadge priority={ticket.priority} />
-              <span className="inline-flex items-center text-xs px-2.5 py-1 rounded-full font-medium bg-gray-100 text-gray-600 border border-gray-200">
-                {scopeLabel[ticket.scope_flag] || ticket.scope_flag}
-              </span>
-            </div>
-
-            {hasChanges && (
-              <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 text-xs text-amber-700">
-                <ArrowRightLeft className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                <span>
-                  {changeCount} unsaved {changeCount === 1 ? 'change' : 'changes'} — click Update Ticket to apply
-                </span>
-              </div>
-            )}
-
-            <PillSelect label="Status" options={STATUS_OPTIONS} value={form.status} original={ticket.status} onChange={(v) => setField('status', v)} />
-            <PillSelect label="Scope" options={SCOPE_OPTIONS} value={form.scope_flag} original={ticket.scope_flag} onChange={(v) => setField('scope_flag', v)} />
-            <PillSelect label="Priority" options={PRIORITY_OPTIONS} value={form.priority} original={ticket.priority} onChange={(v) => setField('priority', v)} />
-
-            {/* Submit */}
-            <div className="pt-1 border-t border-gray-100 space-y-2">
-              {willSendEmail && (
-                <div className="flex items-center gap-1.5 text-xs text-blue-600 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
-                  <Send className="w-3.5 h-3.5 shrink-0" />
-                  A status update email will be sent to the client
+              {hasChanges && (
+                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+                  <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
+                  <span className="flex-1">
+                    {changeCount} unsaved {changeCount === 1 ? 'change' : 'changes'}.
+                    {willSendEmail && <strong className="ml-1 font-semibold">A status update email will be sent to the client.</strong>}
+                  </span>
+                  <button type="button" onClick={discard} className="font-medium underline hover:no-underline">
+                    Discard
+                  </button>
                 </div>
               )}
-              <button
-                onClick={handleUpdate}
-                disabled={!hasChanges || updateMutation.isPending}
-                className="btn-primary w-full text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {updateMutation.isPending ? (
-                  <Spinner className="w-4 h-4" />
-                ) : (
-                  <>
-                    {willSendEmail ? (
-                      <Send className="w-4 h-4" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4" />
-                    )}
-                    Update Ticket
-                    {hasChanges && (
-                      <span className="bg-white/20 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">
-                        {changeCount}
+            </div>
+
+            <Section title="Description" icon={<FileText className="h-4 w-4" />}>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{ticket.description}</p>
+            </Section>
+
+            <Section
+              title="Notes for client"
+              icon={<Eye className="h-4 w-4" />}
+              action={<span className="text-xs text-gray-400">Visible to the client</span>}
+            >
+              <textarea
+                rows={3}
+                className="input resize-none"
+                placeholder="Add notes the client will see on their ticket…"
+                value={notes}
+                onChange={(e) => setNotesValue(e.target.value)}
+              />
+              {notes !== (ticket.admin_notes || '') && (
+                <p className="mt-2 flex items-center gap-1 text-xs text-amber-600">
+                  <AlertCircle className="h-3 w-3" />
+                  Unsaved. Click <strong className="mx-0.5">Update Ticket</strong> to save
+                </p>
+              )}
+            </Section>
+
+            <Attachments
+              items={attachments.map((a) => ({
+                id: a.id,
+                filename: a.filename,
+                href: `/api/tickets/${a.ticket_id}/attachments/${a.id}`,
+                meta: formatDate(a.uploaded_at),
+              }))}
+              onUpload={(files) => uploadMutation.mutate(files)}
+              onDelete={(attId) => deleteAttachmentMutation.mutate(attId)}
+              uploading={uploadMutation.isPending}
+            />
+          </>
+        }
+        panel={
+          <PanelShell
+            tabs={[
+              { key: 'comments', label: 'Comments', active: tab === 'comments', onClick: () => setTab('comments') },
+              {
+                key: 'internal',
+                label: (
+                  <span className="flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5" />
+                    Internal notes
+                    {internalCount > 0 && (
+                      <span className="num rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium leading-none text-amber-800">
+                        {internalCount}
                       </span>
                     )}
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Client info */}
-          <div className="card px-5 py-5 space-y-3">
-            <h3 className="font-semibold text-brand-700 text-sm border-b border-gray-100 pb-3 flex items-center gap-2">
-              <User className="w-4 h-4" />
-              Client
-            </h3>
-            <div>
-              <Link
-                to={`/admin/users/${ticket.user_id}`}
-                className="text-sm font-medium text-brand-600 hover:underline"
-              >
-                {ticket.company_name || ticket.client_name}
-              </Link>
-              <p className="text-xs text-gray-500 mt-0.5">{ticket.client_email}</p>
-              {ticket.website_url && (
-                <a
-                  href={ticket.website_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-brand-600 hover:underline flex items-center gap-1 mt-1.5"
-                >
-                  {ticket.website_url}
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
-            </div>
-            <div className="pt-2 border-t border-gray-100 space-y-1">
-              <p className="text-xs text-gray-400">Submitted <span className="num">{formatDate(ticket.created_at)}</span></p>
-              <p className="text-xs text-gray-400">Updated <span className="num">{formatDate(ticket.updated_at)}</span></p>
-            </div>
-          </div>
-        </div>
-      </div>
+                  </span>
+                ),
+                active: tab === 'internal',
+                onClick: () => setTab('internal'),
+              },
+            ]}
+          >
+            {tab === 'comments' ? (
+              <>
+                <FeedList entries={entries} emptyText="No activity yet." />
+                <Composer
+                  placeholder="Write a comment to the client…"
+                  sending={sendMutation.isPending}
+                  hint="Visible to the client · they're emailed"
+                  onSend={(text) => sendMutation.mutateAsync(text)}
+                />
+              </>
+            ) : (
+              <InternalNotesPanel ticketId={ticketId} currentUserId={user?.id} />
+            )}
+          </PanelShell>
+        }
+      />
 
       {/* Delete modal */}
       <Modal isOpen={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete Ticket" size="sm">
@@ -322,11 +365,7 @@ export default function AdminTicketDetail() {
             disabled={deleteMutation.isPending}
             className="btn-danger text-sm flex items-center gap-2"
           >
-            {deleteMutation.isPending ? (
-              <Spinner className="w-3.5 h-3.5" />
-            ) : (
-              <Trash2 className="w-3.5 h-3.5" />
-            )}
+            {deleteMutation.isPending ? <Spinner className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
             Delete
           </button>
         </div>

@@ -3,17 +3,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
+  Calendar,
   CalendarClock,
-  CheckSquare,
   CircleDot,
   Flag,
   MoreHorizontal,
   Pencil,
   Plus,
-  Sparkles,
+  Tag,
   Trash2,
-  TrendingUp,
+  User as UserIcon,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import api from '../api';
@@ -26,19 +27,10 @@ import AssigneePicker from '../components/tasks/AssigneePicker';
 import ProgressBar from '../components/tasks/ProgressBar';
 import TaskFormModal from '../components/tasks/TaskFormModal';
 import { Avatar } from '../components/tasks/AssigneeAvatars';
-import { TYPES, dayKey, formatDay, subtaskCounts, apiError } from '../constants/tasks';
-import { timeAgo } from '../../utils/formatters';
-
-const FEED_ICONS = {
-  created: Sparkles,
-  status_changed: CircleDot,
-  priority_changed: Flag,
-  assignees_changed: UserPlus,
-  due_date_changed: CalendarClock,
-  progress_changed: TrendingUp,
-  subtask_added: CheckSquare,
-  subtask_completed: CheckSquare,
-};
+import { TYPES, dayKey, formatDay, subtaskCounts, taskProgress, apiError } from '../constants/tasks';
+import { DetailLayout, PropertyGrid, Property } from '../../components/detail/DetailLayout';
+import { PanelShell, FeedList, Composer } from '../../components/detail/FeedPanel';
+import Attachments from '../../components/detail/Attachments';
 
 const fieldCls =
   'rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-800 focus:border-brand-700 focus:outline-none';
@@ -60,11 +52,10 @@ export default function TaskDetailPage() {
   const skipNameBlur = useRef(false);
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState('');
-  const [progress, setProgress] = useState(0);
   const [newSubtask, setNewSubtask] = useState('');
   const [editingSub, setEditingSub] = useState(null); // { id, value }
-  const [comment, setComment] = useState('');
   const [posting, setPosting] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const load = useCallback(
     async (silent = false) => {
@@ -72,7 +63,6 @@ export default function TaskDetailPage() {
       try {
         const res = await api.get(`/projects/${id}`);
         setTask(res.data);
-        setProgress(res.data.progress);
       } catch (err) {
         if (silent) return;
         toast.error(err.response?.status === 404 ? 'Task not found' : apiError(err, 'Could not load the task'));
@@ -104,11 +94,9 @@ export default function TaskDetailPage() {
     try {
       const res = await api.put(`/projects/${task.id}`, patch);
       setTask(res.data);
-      setProgress(res.data.progress);
       return true;
     } catch (err) {
       toast.error(apiError(err, 'Could not save that change'));
-      setProgress(task.progress);
       return false;
     }
   };
@@ -127,10 +115,6 @@ export default function TaskDetailPage() {
     if (await save({ description: descDraft })) setEditingDesc(false);
   };
 
-  const commitProgress = async () => {
-    if (progress !== task.progress) await save({ progress });
-  };
-
   const handleDelete = async () => {
     if (!confirm('Delete this task and everything on it? This cannot be undone.')) return;
     try {
@@ -139,6 +123,30 @@ export default function TaskDetailPage() {
       navigate('/staff/tasks');
     } catch (err) {
       toast.error(apiError(err, 'Delete failed'));
+    }
+  };
+
+  // ── Attachments ──
+  const uploadFiles = async (files) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append('attachments', f));
+    setUploading(true);
+    try {
+      await api.post(`/projects/${task.id}/attachments`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await load(true); // new file list plus its feed entry
+    } catch (err) {
+      toast.error(apiError(err, 'Could not upload the file'));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const deleteAttachment = async (attachmentId) => {
+    try {
+      await api.delete(`/projects/${task.id}/attachments/${attachmentId}`);
+      await load(true);
+    } catch (err) {
+      toast.error(apiError(err, 'Could not remove the file'));
     }
   };
 
@@ -189,16 +197,15 @@ export default function TaskDetailPage() {
   };
 
   // ── Updates feed ──
-  const postComment = async () => {
-    const body = comment.trim();
-    if (!body || posting) return;
+  // Throws on failure so the composer keeps the draft
+  const postComment = async (body) => {
     setPosting(true);
     try {
       const res = await api.post(`/projects/${task.id}/updates`, { body });
       setTask((t) => ({ ...t, updates: [res.data, ...t.updates] }));
-      setComment('');
     } catch (err) {
       toast.error(apiError(err, 'Could not post the update'));
+      throw err;
     } finally {
       setPosting(false);
     }
@@ -214,7 +221,30 @@ export default function TaskDetailPage() {
   };
 
   const { done, total } = subtaskCounts(task);
+  const progress = taskProgress(task);
   const subPct = total ? Math.round((done / total) * 100) : 0;
+
+  // The API returns newest first; the panel reads oldest to newest like the ticket chat
+  const entries = [...task.updates].reverse().map((u) =>
+    u.type === 'comment'
+      ? {
+          id: `u-${u.id}`,
+          kind: 'comment',
+          at: u.createdAt,
+          author: u.user?.name || 'Former staff member',
+          mine: u.userId === user.id,
+          content: u.body,
+          onDelete: u.userId === user.id || user.role === 'admin' ? () => deleteComment(u) : undefined,
+        }
+      : {
+          id: `u-${u.id}`,
+          kind: 'event',
+          at: u.createdAt,
+          author: u.user?.name || 'Someone',
+          mine: u.userId === user.id,
+          content: u.body,
+        }
+  );
 
   return (
     <div className="space-y-5">
@@ -285,25 +315,25 @@ export default function TaskDetailPage() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left column */}
-        <div className="space-y-5 lg:col-span-2">
+      <DetailLayout
+        main={
+          <>
           {/* Properties */}
           <Card>
-            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
-              <Prop label="Status">
+            <PropertyGrid>
+              <Property icon={<CircleDot className="h-4 w-4" />} label="Status">
                 <StatusPill status={task.status} onChange={(status) => save({ status })} />
-              </Prop>
-              <Prop label="Priority">
-                <PriorityFlag priority={task.priority} onChange={(priority) => save({ priority })} />
-              </Prop>
-              <Prop label="Assignees">
+              </Property>
+              <Property icon={<UserPlus className="h-4 w-4" />} label="Assignees">
                 <AssigneePicker
                   value={task.assignedUsers.map((u) => u.id)}
                   onChange={(ids) => save({ assignedUserIds: ids })}
                 />
-              </Prop>
-              <Prop label="Type">
+              </Property>
+              <Property icon={<Flag className="h-4 w-4" />} label="Priority">
+                <PriorityFlag priority={task.priority} onChange={(priority) => save({ priority })} />
+              </Property>
+              <Property icon={<Tag className="h-4 w-4" />} label="Type">
                 <select className={fieldCls} value={task.taskType} onChange={(e) => save({ taskType: e.target.value })}>
                   {TYPES.map((t) => (
                     <option key={t.value} value={t.value}>
@@ -311,19 +341,24 @@ export default function TaskDetailPage() {
                     </option>
                   ))}
                 </select>
-              </Prop>
-              <Prop label="Start date">
+              </Property>
+              <Property icon={<Calendar className="h-4 w-4" />} label="Start date">
                 <DateField className={fieldCls} value={dayKey(task.startDate)} onCommit={(v) => save({ startDate: v })} />
-              </Prop>
-              <Prop label="Due date">
+              </Property>
+              <Property icon={<CalendarClock className="h-4 w-4" />} label="Due date">
                 <DateField className={fieldCls} value={dayKey(task.endDate)} onCommit={(v) => save({ endDate: v })} />
-              </Prop>
-              <Prop label="Created">
-                <span className="text-sm text-gray-600">
+              </Property>
+              <Property icon={<UserIcon className="h-4 w-4" />} label="Created">
+                <span className="text-gray-600">
                   by {task.createdBy?.name || 'Unknown'} on {formatDay(task.createdAt, true)}
                 </span>
-              </Prop>
-            </dl>
+              </Property>
+              <Property icon={<Users className="h-4 w-4" />} label="Client">
+                <Link to={`/staff/clients/${task.clientId}`} className="font-medium text-brand-700 hover:underline">
+                  {task.client?.name}
+                </Link>
+              </Property>
+            </PropertyGrid>
           </Card>
 
           {/* Progress */}
@@ -333,24 +368,15 @@ export default function TaskDetailPage() {
               <span className="text-2xl font-bold text-brand-700">{progress}%</span>
             </div>
             <ProgressBar value={progress} />
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={progress}
-              onChange={(e) => setProgress(Number(e.target.value))}
-              onMouseUp={commitProgress}
-              onTouchEnd={commitProgress}
-              onKeyUp={commitProgress}
-              aria-label="Progress"
-              className="mt-3 w-full accent-brand-600"
-            />
-            {total > 0 && (
-              <p className="mt-1 text-xs text-gray-500">
-                {done} of {total} subtasks done
-              </p>
-            )}
+            <p className="mt-2 text-xs text-gray-500">
+              {task.status === 'complete'
+                ? 'Complete'
+                : task.status === 'review'
+                  ? 'In review counts as 90%. Mark it complete to finish.'
+                  : total > 0
+                    ? `${done} of ${total} subtasks done. Updates automatically; reaches 100% when marked complete.`
+                    : 'Updates automatically. Add subtasks to track progress, or mark the task complete.'}
+            </p>
           </Card>
 
           {/* Description */}
@@ -520,69 +546,33 @@ export default function TaskDetailPage() {
               </ul>
             </Card>
           )}
-        </div>
 
-        {/* Right column: updates */}
-        <div className="lg:sticky lg:top-6 lg:self-start">
-          <Card>
-            <h2 className="mb-3 text-sm font-semibold text-brand-700">Updates</h2>
-            <textarea
-              rows={3}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault();
-                  postComment();
-                }
-              }}
-              placeholder="Post an update…"
-              className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm placeholder-gray-400 focus:border-brand-700 focus:outline-none"
+          <Attachments
+            items={task.attachments.map((a) => ({
+              id: a.id,
+              filename: a.filename,
+              href: `/api/projects/${task.id}/attachments/${a.id}`,
+              meta: `${a.uploadedBy?.name || 'Someone'} · ${formatDay(a.uploadedAt, true)}`,
+            }))}
+            onUpload={uploadFiles}
+            onDelete={deleteAttachment}
+            uploading={uploading}
+          />
+          </>
+        }
+        panel={
+          <PanelShell title="Activity">
+            <FeedList entries={entries} emptyText="No activity yet." />
+            <Composer
+              placeholder="Write a comment…"
+              sending={posting}
+              hint="Enter to post"
+              submitLabel="Post"
+              onSend={postComment}
             />
-            <div className="mt-2 flex items-center justify-between">
-              <span className="text-[11px] text-gray-400">Ctrl/Cmd + Enter to post</span>
-              <button
-                onClick={postComment}
-                disabled={!comment.trim() || posting}
-                className="rounded-lg bg-brand-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50"
-              >
-                {posting ? 'Posting…' : 'Post'}
-              </button>
-            </div>
-
-            <ul className="mt-4 space-y-3">
-              {task.updates.map((u) =>
-                u.type === 'comment' ? (
-                  <li key={u.id} className="group flex gap-2.5">
-                    <Avatar user={u.user || { id: 0, name: '?' }} ring={false} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-sm font-medium text-gray-800">{u.user?.name || 'Former staff member'}</span>
-                        <span className="text-xs text-gray-400" title={new Date(u.createdAt).toLocaleString('en-GB')}>
-                          {timeAgo(u.createdAt)}
-                        </span>
-                        {(u.userId === user.id || user.role === 'admin') && (
-                          <button
-                            onClick={() => deleteComment(u)}
-                            aria-label="Delete update"
-                            className="ml-auto text-gray-300 opacity-0 hover:text-red-600 group-hover:opacity-100 focus:opacity-100"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                      <p className="mt-1 whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-sm text-gray-700">{u.body}</p>
-                    </div>
-                  </li>
-                ) : (
-                  <FeedLine key={u.id} update={u} />
-                )
-              )}
-              {task.updates.length === 0 && <li className="text-sm text-gray-400">No updates yet.</li>}
-            </ul>
-          </Card>
-        </div>
-      </div>
+          </PanelShell>
+        }
+      />
 
       <TaskFormModal
         open={editModal}
@@ -591,7 +581,6 @@ export default function TaskDetailPage() {
         onSaved={(saved) => {
           setEditModal(false);
           setTask(saved);
-          setProgress(saved.progress);
         }}
       />
     </div>
@@ -618,28 +607,6 @@ function DateField({ value, onCommit, className = '', ...rest }) {
   return <input type="date" value={draft} onChange={handle} className={className} {...rest} />;
 }
 
-function FeedLine({ update }) {
-  const Icon = FEED_ICONS[update.type] || CircleDot;
-  return (
-    <li className="flex items-start gap-2 text-xs text-gray-500">
-      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" />
-      <span>
-        <span className="font-medium text-gray-600">{update.user?.name || 'Someone'}</span> {update.body} ·{' '}
-        <span title={new Date(update.createdAt).toLocaleString('en-GB')}>{timeAgo(update.createdAt)}</span>
-      </span>
-    </li>
-  );
-}
-
 function Card({ children }) {
   return <div className="rounded-xl border border-gray-200 bg-white p-5">{children}</div>;
-}
-
-function Prop({ label, children }) {
-  return (
-    <div className="flex items-center gap-3">
-      <dt className="w-24 shrink-0 text-xs font-medium uppercase tracking-wide text-gray-400">{label}</dt>
-      <dd className="min-w-0">{children}</dd>
-    </div>
-  );
 }

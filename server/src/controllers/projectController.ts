@@ -11,6 +11,7 @@ import {
   STATUS_LABELS,
   PRIORITY_LABELS,
   formatDateGB,
+  computeProgress,
 } from '../constants/tasks';
 
 // ── Includes ────────────────────────────────────────────────────────────────
@@ -39,6 +40,18 @@ const detailInclude = {
     take: 100,
     include: { user: { select: { id: true, name: true } } },
   },
+  // Metadata only: the file bytes (`data`) are never loaded into the task payload
+  attachments: {
+    orderBy: { uploadedAt: 'asc' },
+    select: {
+      id: true,
+      filename: true,
+      mimetype: true,
+      size: true,
+      uploadedAt: true,
+      uploadedBy: { select: { id: true, name: true } },
+    },
+  },
 } satisfies Prisma.ProjectInclude;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -65,11 +78,10 @@ function parseDate(value: unknown, field: string): Date | null | undefined {
   return d;
 }
 
-function clampProgress(value: unknown): number | undefined {
-  if (value === undefined) return undefined;
-  const n = Math.round(Number(value));
-  if (Number.isNaN(n)) throw new AppError('Invalid progress', 400);
-  return Math.min(100, Math.max(0, n));
+// Progress is computed from status and subtasks (see computeProgress), so every
+// task we send out carries the derived value in place of the old stored one.
+function withProgress<T extends { status: string; subtasks: { isDone: boolean }[] }>(task: T) {
+  return { ...task, progress: computeProgress(task.status, task.subtasks) };
 }
 
 // Only active admin/staff accounts can be newly assigned (sales can't see
@@ -152,7 +164,7 @@ export async function list(req: Request, res: Response, next: NextFunction) {
       orderBy: [{ endDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }],
     });
 
-    res.json(tasks);
+    res.json(tasks.map(withProgress));
   } catch (err) {
     next(err);
   }
@@ -165,7 +177,7 @@ export async function getById(req: Request, res: Response, next: NextFunction) {
       include: detailInclude,
     });
     if (!task) return res.status(404).json({ error: 'Task not found' });
-    res.json(task);
+    res.json(withProgress(task));
   } catch (err) {
     next(err);
   }
@@ -189,7 +201,6 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     const priority = pick(body.priority, TASK_PRIORITIES, 'priority') ?? 'normal';
     const taskType = pick(body.taskType, TASK_TYPES, 'task type') ?? 'other';
     const isComplete = status === 'complete';
-    const progress = isComplete ? 100 : clampProgress(body.progress) ?? 0;
     const startDate = parseDate(body.startDate, 'start date') ?? null;
     const endDate = parseDate(body.endDate, 'due date') ?? null;
     const assigneeIds = (await validateAssignees(body.assignedUserIds)) ?? [];
@@ -204,7 +215,6 @@ export async function create(req: Request, res: Response, next: NextFunction) {
         status,
         priority,
         taskType,
-        progress,
         startDate,
         endDate,
         completedAt: isComplete ? new Date() : null,
@@ -225,7 +235,7 @@ export async function create(req: Request, res: Response, next: NextFunction) {
       }).catch(() => {});
     }
 
-    res.status(201).json(task);
+    res.status(201).json(withProgress(task));
   } catch (err) {
     next(err);
   }
@@ -248,7 +258,6 @@ export async function update(req: Request, res: Response, next: NextFunction) {
     const status = pick(body.status, TASK_STATUSES, 'status');
     const priority = pick(body.priority, TASK_PRIORITIES, 'priority');
     const taskType = pick(body.taskType, TASK_TYPES, 'task type');
-    const progressIn = clampProgress(body.progress);
     const startDate = parseDate(body.startDate, 'start date');
     const endDate = parseDate(body.endDate, 'due date');
     const assigneeIds = await validateAssignees(
@@ -268,9 +277,7 @@ export async function update(req: Request, res: Response, next: NextFunction) {
     if (startDate !== undefined) data.startDate = startDate;
     if (endDate !== undefined) data.endDate = endDate;
 
-    // Status (and the completed/progress side effects)
-    let autoCompleted = false;
-    let finalProgress = progressIn;
+    // Status (and the completed side effect)
     if (status !== undefined && status !== existing.status) {
       data.status = status;
       log.push({
@@ -279,8 +286,6 @@ export async function update(req: Request, res: Response, next: NextFunction) {
       });
       if (status === 'complete') {
         data.completedAt = new Date();
-        finalProgress = 100;
-        autoCompleted = true;
       } else if (existing.status === 'complete') {
         data.completedAt = null;
       }
@@ -289,15 +294,6 @@ export async function update(req: Request, res: Response, next: NextFunction) {
     if (priority !== undefined && priority !== existing.priority) {
       data.priority = priority;
       log.push({ type: 'priority_changed', body: `set priority to ${PRIORITY_LABELS[priority]}` });
-    }
-
-    if (finalProgress !== undefined && finalProgress !== existing.progress) {
-      data.progress = finalProgress;
-      // Only log meaningful jumps so dragging the slider doesn't flood the feed
-      const big = Math.abs(finalProgress - existing.progress) >= 10 || finalProgress === 100;
-      if (big && !autoCompleted) {
-        log.push({ type: 'progress_changed', body: `updated progress to ${finalProgress}%` });
-      }
     }
 
     if (endDate !== undefined && dayKey(endDate) !== dayKey(existing.endDate)) {
@@ -349,7 +345,7 @@ export async function update(req: Request, res: Response, next: NextFunction) {
       }).catch(() => {});
     }
 
-    res.json(task);
+    res.json(withProgress(task));
   } catch (err: any) {
     if (err.code === 'P2025') return res.status(404).json({ error: 'Task not found' });
     next(err);

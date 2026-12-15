@@ -10,6 +10,8 @@ import {
   deleteAttachment,
 } from '../controllers/ticketController';
 import { listMessages, createMessage } from '../controllers/ticketMessageController';
+import { getFeed } from '../controllers/ticketFeedController';
+import { listInternalNotes, createInternalNote, deleteInternalNote } from '../controllers/ticketInternalNoteController';
 import { authenticate, requireAdmin, requireRole } from '../middleware/auth';
 import { upload } from '../middleware/upload';
 import { convertHeicUploads } from '../utils/heic';
@@ -34,6 +36,12 @@ router.get('/:id/attachments/:attachmentId', downloadAttachment);
 router.delete('/:id/attachments/:attachmentId', deleteAttachment);
 
 router.get('/:id/messages', listMessages);
+router.get('/:id/feed', getFeed);
 router.post('/:id/messages', createMessage);
+
+// Admin-only: never visible to the client
+router.get('/:id/internal-notes', requireAdmin, listInternalNotes);
+router.post('/:id/internal-notes', requireAdmin, createInternalNote);
+router.delete('/:id/internal-notes/:noteId', requireAdmin, deleteInternalNote);
 
 export default router;

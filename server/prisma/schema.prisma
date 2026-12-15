@@ -35,6 +35,7 @@ model User {
   tickets           Ticket[]
   ticketActivity    TicketActivity[]
   ticketMessages    TicketMessage[]
+  ticketInternalNotes TicketInternalNote[]
   refreshTokens     RefreshToken[]
   pushSubscriptions PushSubscription[]
 
@@ -43,6 +44,7 @@ model User {
   createdProjects   Project[]           @relation("ProjectCreator")
   assignedSubtasks  Subtask[]           @relation("SubtaskAssignee")
   taskUpdates       TaskUpdate[]        @relation("TaskUpdateAuthor")
+  taskAttachments   TaskAttachment[]    @relation("TaskAttachmentUploader")
   storageFiles      StorageFile[]
   clientNoteEntries Note[]
   generalNotes      GeneralNote[]
@@ -77,8 +79,26 @@ model Ticket {
   attachments Attachment[]
   activity    TicketActivity[]
   messages    TicketMessage[]
+  internalNotes TicketInternalNote[]
 
   @@map("tickets")
+}
+
+// Admin-only running notes on a ticket (timestamped, with author). Never
+// returned by any client-accessible endpoint; the routes are requireAdmin.
+model TicketInternalNote {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int      @map("ticket_id")
+  // Null once the author's account is deleted; the note itself is kept
+  userId    Int?     @map("user_id")
+  note      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId])
+  @@map("ticket_internal_notes")
 }
 
 // Free-form back-and-forth chat between the client and admin on a ticket —
@@ -234,7 +254,9 @@ model Project {
   priority    String    @default("normal")
   // website | maintenance | hosting | seo | design | other
   taskType    String    @default("other") @map("task_type")
-  // 0-100, set by staff with a slider
+  // DEPRECATED: no longer read or written. Progress is derived from status and
+  // subtasks (computeProgress in constants/tasks.ts). Column kept so existing
+  // data isn't touched.
   progress    Int       @default(0)
   startDate   DateTime? @map("start_date")
   endDate     DateTime? @map("end_date")
@@ -249,6 +271,7 @@ model Project {
   createdBy     User?        @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
   subtasks      Subtask[]
   updates       TaskUpdate[]
+  attachments   TaskAttachment[]
 
   @@index([status])
   @@index([endDate])
@@ -274,6 +297,24 @@ model Subtask {
 }
 
 // One timeline per task: staff comments AND automatic change log entries.
+// Files attached to a task. Bytes live in Postgres like ticket attachments.
+model TaskAttachment {
+  id           Int      @id @default(autoincrement())
+  projectId    Int      @map("project_id")
+  uploadedById Int?     @map("uploaded_by")
+  filename     String
+  mimetype     String?
+  size         Int
+  data         Bytes
+  uploadedAt   DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy User?   @relation("TaskAttachmentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@map("task_attachments")
+}
+
 model TaskUpdate {
   id        Int      @id @default(autoincrement())
   projectId Int      @map("project_id")

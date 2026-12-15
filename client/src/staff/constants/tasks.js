@@ -88,6 +88,23 @@ export function compareTasks(a, b) {
   return 0;
 }
 
+// Progress is derived, never typed in: complete is 100%, review is 90%, and
+// otherwise it's the share of subtasks ticked off (0% with none), stopping at
+// 90% until the task is marked complete. Mirrors computeProgress on the server
+// (server/src/constants/tasks.ts); this copy lets the bar move instantly.
+export const REVIEW_PROGRESS = 90;
+
+export function taskProgress(task) {
+  if (task.status === 'complete') return 100;
+  if (task.status === 'review') return REVIEW_PROGRESS;
+  const list = Array.isArray(task.subtasks) ? task.subtasks : null;
+  // Rows without subtask data (e.g. the dashboard) use the server's value
+  if (!list) return task.progress ?? 0;
+  if (list.length === 0) return 0;
+  const done = list.filter((s) => s.isDone).length;
+  return Math.min(REVIEW_PROGRESS, Math.round((done / list.length) * 100));
+}
+
 export function subtaskCounts(task) {
   const list = Array.isArray(task.subtasks) ? task.subtasks : [];
   return { done: list.filter((s) => s.isDone).length, total: list.length };
