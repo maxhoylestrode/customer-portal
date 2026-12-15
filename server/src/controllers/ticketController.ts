@@ -28,11 +28,12 @@ function serializeTicket(t: {
   scopeFlag: string;
   priority: string;
   adminNotes: string | null;
+  internalNotes: string | null;
   createdAt: Date;
   updatedAt: Date;
   user?: { name: string; email: string; companyName: string | null; websiteUrl?: string | null };
   _count?: { attachments: number };
-}) {
+}, role?: string) {
   return {
     id: t.id,
     user_id: t.userId,
@@ -42,6 +43,8 @@ function serializeTicket(t: {
     scope_flag: t.scopeFlag,
     priority: t.priority,
     admin_notes: t.adminNotes,
+    // Internal notes are admin-only: clients must never receive this field
+    ...(role === 'admin' ? { internal_notes: t.internalNotes } : {}),
     created_at: t.createdAt,
     updated_at: t.updatedAt,
     ...(t.user
@@ -82,7 +85,7 @@ export async function getTickets(req: Request, res: Response, next: NextFunction
       },
     });
 
-    res.json({ tickets: tickets.map(serializeTicket) });
+    res.json({ tickets: tickets.map((t) => serializeTicket(t, role)) });
   } catch (err) {
     next(err);
   }
@@ -90,7 +93,7 @@ export async function getTickets(req: Request, res: Response, next: NextFunction
 
 export async function createTicket(req: Request, res: Response, next: NextFunction) {
   try {
-    const { userId } = req.user!;
+    const { userId, role } = req.user!;
     const { title, description } = req.body;
 
     if (!title?.trim()) throw new AppError('Title is required', 400);
@@ -139,7 +142,7 @@ export async function createTicket(req: Request, res: Response, next: NextFuncti
       url: `/admin/tickets/${ticket.id}`,
     }).catch(console.error);
 
-    res.status(201).json({ ticket: serializeTicket(ticket) });
+    res.status(201).json({ ticket: serializeTicket(ticket, role) });
   } catch (err) {
     next(err);
   }
@@ -167,7 +170,7 @@ export async function getTicket(req: Request, res: Response, next: NextFunction)
     });
 
     res.json({
-      ticket: serializeTicket(ticket),
+      ticket: serializeTicket(ticket, role),
       attachments: attachments.map((a) => ({
         id: a.id,
         ticket_id: a.ticketId,
@@ -196,11 +199,14 @@ export async function updateTicket(req: Request, res: Response, next: NextFuncti
     const data: Prisma.TicketUpdateInput = {};
 
     if (role === 'admin') {
-      const { status, scope_flag, priority, admin_notes } = req.body;
+      const { status, scope_flag, priority, admin_notes, internal_notes } = req.body;
 
       if (status !== undefined && !TICKET_STATUSES.includes(status)) throw new AppError('Invalid status', 400);
       if (scope_flag !== undefined && !SCOPE_FLAGS.includes(scope_flag)) throw new AppError('Invalid scope', 400);
       if (priority !== undefined && !PRIORITIES.includes(priority)) throw new AppError('Invalid priority', 400);
+      if (internal_notes !== undefined && internal_notes !== null && typeof internal_notes !== 'string') {
+        throw new AppError('Invalid internal notes', 400);
+      }
 
       if (status !== undefined) {
         data.status = status;
@@ -259,6 +265,12 @@ export async function updateTicket(req: Request, res: Response, next: NextFuncti
           data: { ticketId, userId, action: 'note_added', detail: 'Admin notes updated' },
         });
       }
+      if (internal_notes !== undefined) {
+        data.internalNotes = internal_notes;
+        await prisma.ticketActivity.create({
+          data: { ticketId, userId, action: 'internal_note_updated', detail: 'Internal notes updated' },
+        });
+      }
     } else {
       if (ticket.status !== 'pending') {
         throw new AppError('You can only edit tickets that are still pending', 403);
@@ -269,12 +281,12 @@ export async function updateTicket(req: Request, res: Response, next: NextFuncti
     }
 
     if (Object.keys(data).length === 0) {
-      res.json({ ticket: serializeTicket(ticket) });
+      res.json({ ticket: serializeTicket(ticket, role) });
       return;
     }
 
     const updated = await prisma.ticket.update({ where: { id: ticketId }, data });
-    res.json({ ticket: serializeTicket(updated) });
+    res.json({ ticket: serializeTicket(updated, role) });
   } catch (err) {
     next(err);
   }

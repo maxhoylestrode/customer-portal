@@ -70,6 +70,8 @@ model Ticket {
   scopeFlag   String   @default("unknown") @map("scope_flag") @db.VarChar(20)
   priority    String   @default("normal") @db.VarChar(20)
   adminNotes  String?  @map("admin_notes")
+  // Admin-only scratchpad. Never serialised for clients (see serializeTicket).
+  internalNotes String? @map("internal_notes")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 

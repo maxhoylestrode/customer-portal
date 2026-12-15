@@ -24,6 +24,7 @@ export interface Ticket {
   scope_flag: 'in_scope' | 'out_of_scope' | 'unknown';
   priority: 'low' | 'normal' | 'high';
   admin_notes?: string;
+  internal_notes?: string | null; // admin-only; never sent to clients
   client_name?: string;
   client_email?: string;
   company_name?: string;

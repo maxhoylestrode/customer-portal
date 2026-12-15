@@ -27,6 +27,7 @@ export interface Ticket {
   scope_flag: 'in_scope' | 'out_of_scope' | 'unknown';
   priority: 'low' | 'normal' | 'high';
   admin_notes?: string;
+  internal_notes?: string | null;
   created_at: Date;
   updated_at: Date;
 }

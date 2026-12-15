@@ -14,7 +14,7 @@ import PillSelect, { STATUS_OPTIONS, SCOPE_OPTIONS, PRIORITY_OPTIONS } from '../
 import { formatDate, getScopeLabel } from '../../utils/formatters';
 import {
   Paperclip, Trash2, ExternalLink, FileText, X,
-  Send, User, AlertCircle, CheckCircle2, Tag, ArrowRightLeft,
+  Send, User, AlertCircle, CheckCircle2, Tag, ArrowRightLeft, StickyNote, Lock,
 } from 'lucide-react';
 
 interface FormState {
@@ -29,6 +29,8 @@ export default function AdminTicketDetail() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const [internalDraft, setInternalDraft] = useState('');
 
   // Local pending state — only committed on button click
   const [form, setForm] = useState<FormState | null>(null);
@@ -39,13 +41,15 @@ export default function AdminTicketDetail() {
     queryFn: () => ticketsApi.getById(Number(id)),
   });
 
-  // Sync form with server state when data arrives or refreshes after save
+  // Sync form with server state when data arrives or refreshes after save.
+  // Keyed on the three fields (not the whole response) so saving internal
+  // notes doesn't wipe unsaved status/scope/priority changes.
+  const loaded = data?.data?.ticket;
   useEffect(() => {
-    if (data?.data?.ticket) {
-      const { ticket } = data.data;
-      setForm({ status: ticket.status, scope_flag: ticket.scope_flag, priority: ticket.priority });
+    if (loaded) {
+      setForm({ status: loaded.status, scope_flag: loaded.scope_flag, priority: loaded.priority });
     }
-  }, [data]);
+  }, [loaded?.status, loaded?.scope_flag, loaded?.priority]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateMutation = useMutation({
     mutationFn: (updates: Record<string, unknown>) => ticketsApi.update(Number(id), updates as never),
@@ -56,6 +60,29 @@ export default function AdminTicketDetail() {
       setNotesValue(null);
     },
     onError: () => toast('Failed to update ticket', 'error'),
+  });
+
+  // Internal notes save on their own: no status email, and they don't touch
+  // the pending Update Ticket changes.
+  const internalNotesMutation = useMutation({
+    mutationFn: (internal_notes: string) =>
+      ticketsApi.update(Number(id), { internal_notes } as never),
+    onSuccess: (res, internal_notes) => {
+      queryClient.setQueryData(['admin-ticket', id], (old: typeof data) =>
+        old
+          ? {
+              ...old,
+              data: {
+                ...old.data,
+                ticket: { ...old.data.ticket, internal_notes: res.data.ticket.internal_notes ?? internal_notes },
+              },
+            }
+          : old
+      );
+      toast('Internal notes saved', 'success');
+      setInternalOpen(false);
+    },
+    onError: () => toast('Failed to save internal notes', 'error'),
   });
 
   const deleteMutation = useMutation({
@@ -96,6 +123,11 @@ export default function AdminTicketDetail() {
   function handleUpdate() {
     if (!hasChanges) return;
     updateMutation.mutate(changes);
+  }
+
+  function openInternalNotes() {
+    setInternalDraft(ticket.internal_notes || '');
+    setInternalOpen(true);
   }
 
   function setField(field: keyof FormState, value: string) {
@@ -272,6 +304,17 @@ export default function AdminTicketDetail() {
                 )}
               </button>
             </div>
+
+            {/* Internal notes (admin only, never shown to the client) */}
+            <button
+              type="button"
+              onClick={openInternalNotes}
+              className="w-full text-xs text-gray-500 hover:text-[#0D3040] flex items-center justify-center gap-1.5 pt-1 transition-colors"
+            >
+              <StickyNote className="w-3.5 h-3.5" />
+              View additional notes
+              {ticket.internal_notes && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" title="Has notes" />}
+            </button>
           </div>
 
           {/* Client info */}
@@ -307,6 +350,35 @@ export default function AdminTicketDetail() {
           </div>
         </div>
       </div>
+
+      {/* Internal notes modal */}
+      <Modal isOpen={internalOpen} onClose={() => setInternalOpen(false)} title="Additional Notes">
+        <p className="text-xs text-gray-500 mb-3 flex items-center gap-1.5">
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+          Internal only. The client can't see these notes.
+        </p>
+        <textarea
+          rows={8}
+          className="input resize-none"
+          placeholder="Keep track of progress, blockers, things to remember…"
+          value={internalDraft}
+          onChange={(e) => setInternalDraft(e.target.value)}
+          autoFocus
+        />
+        <div className="flex gap-3 justify-end mt-4">
+          <button onClick={() => setInternalOpen(false)} className="btn-secondary text-sm">
+            Cancel
+          </button>
+          <button
+            onClick={() => internalNotesMutation.mutate(internalDraft)}
+            disabled={internalNotesMutation.isPending || internalDraft === (ticket.internal_notes || '')}
+            className="btn-primary text-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {internalNotesMutation.isPending ? <Spinner className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+            Save notes
+          </button>
+        </div>
+      </Modal>
 
       {/* Delete modal */}
       <Modal isOpen={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete Ticket" size="sm">
