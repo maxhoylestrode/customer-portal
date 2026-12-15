@@ -9,7 +9,7 @@ import useStaffUsers from '../hooks/useStaffUsers';
 import TaskRow, { TaskRowHeader } from '../components/tasks/TaskRow';
 import TaskCard from '../components/tasks/TaskCard';
 import TaskFormModal from '../components/tasks/TaskFormModal';
-import { STATUSES, PRIORITIES, TYPES, compareTasks, apiError } from '../constants/tasks';
+import { STATUSES, PRIORITIES, TYPES, compareTasks, taskProgress, apiError } from '../constants/tasks';
 
 const selectCls =
   'rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 focus:border-brand-700 focus:outline-none';
@@ -119,7 +119,7 @@ export default function TasksPage() {
     const before = task;
     setTasks((prev) =>
       prev.map((t) =>
-        t.id === task.id ? { ...t, status, progress: status === 'complete' ? 100 : t.progress } : t
+        t.id === task.id ? { ...t, status, progress: taskProgress({ ...t, status }) } : t
       )
     );
     try {

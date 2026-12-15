@@ -27,7 +27,7 @@ import AssigneePicker from '../components/tasks/AssigneePicker';
 import ProgressBar from '../components/tasks/ProgressBar';
 import TaskFormModal from '../components/tasks/TaskFormModal';
 import { Avatar } from '../components/tasks/AssigneeAvatars';
-import { TYPES, dayKey, formatDay, subtaskCounts, apiError } from '../constants/tasks';
+import { TYPES, dayKey, formatDay, subtaskCounts, taskProgress, apiError } from '../constants/tasks';
 import { DetailLayout, PropertyGrid, Property } from '../../components/detail/DetailLayout';
 import { PanelShell, FeedList, Composer } from '../../components/detail/FeedPanel';
 import Attachments from '../../components/detail/Attachments';
@@ -52,7 +52,6 @@ export default function TaskDetailPage() {
   const skipNameBlur = useRef(false);
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState('');
-  const [progress, setProgress] = useState(0);
   const [newSubtask, setNewSubtask] = useState('');
   const [editingSub, setEditingSub] = useState(null); // { id, value }
   const [posting, setPosting] = useState(false);
@@ -64,7 +63,6 @@ export default function TaskDetailPage() {
       try {
         const res = await api.get(`/projects/${id}`);
         setTask(res.data);
-        setProgress(res.data.progress);
       } catch (err) {
         if (silent) return;
         toast.error(err.response?.status === 404 ? 'Task not found' : apiError(err, 'Could not load the task'));
@@ -96,11 +94,9 @@ export default function TaskDetailPage() {
     try {
       const res = await api.put(`/projects/${task.id}`, patch);
       setTask(res.data);
-      setProgress(res.data.progress);
       return true;
     } catch (err) {
       toast.error(apiError(err, 'Could not save that change'));
-      setProgress(task.progress);
       return false;
     }
   };
@@ -117,10 +113,6 @@ export default function TaskDetailPage() {
 
   const commitDescription = async () => {
     if (await save({ description: descDraft })) setEditingDesc(false);
-  };
-
-  const commitProgress = async () => {
-    if (progress !== task.progress) await save({ progress });
   };
 
   const handleDelete = async () => {
@@ -229,6 +221,7 @@ export default function TaskDetailPage() {
   };
 
   const { done, total } = subtaskCounts(task);
+  const progress = taskProgress(task);
   const subPct = total ? Math.round((done / total) * 100) : 0;
 
   // The API returns newest first; the panel reads oldest to newest like the ticket chat
@@ -375,24 +368,15 @@ export default function TaskDetailPage() {
               <span className="text-2xl font-bold text-brand-700">{progress}%</span>
             </div>
             <ProgressBar value={progress} />
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={progress}
-              onChange={(e) => setProgress(Number(e.target.value))}
-              onMouseUp={commitProgress}
-              onTouchEnd={commitProgress}
-              onKeyUp={commitProgress}
-              aria-label="Progress"
-              className="mt-3 w-full accent-brand-600"
-            />
-            {total > 0 && (
-              <p className="mt-1 text-xs text-gray-500">
-                {done} of {total} subtasks done
-              </p>
-            )}
+            <p className="mt-2 text-xs text-gray-500">
+              {task.status === 'complete'
+                ? 'Complete'
+                : task.status === 'review'
+                  ? 'In review counts as 90%. Mark it complete to finish.'
+                  : total > 0
+                    ? `${done} of ${total} subtasks done. Updates automatically; reaches 100% when marked complete.`
+                    : 'Updates automatically. Add subtasks to track progress, or mark the task complete.'}
+            </p>
           </Card>
 
           {/* Description */}
@@ -597,7 +581,6 @@ export default function TaskDetailPage() {
         onSaved={(saved) => {
           setEditModal(false);
           setTask(saved);
-          setProgress(saved.progress);
         }}
       />
     </div>

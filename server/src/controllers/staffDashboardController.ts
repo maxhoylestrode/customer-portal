@@ -2,7 +2,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from '../config/prisma';
-import { TASK_STATUSES } from '../constants/tasks';
+import { TASK_STATUSES, computeProgress } from '../constants/tasks';
 
 // ── Response shape (documented here; the front end reads exactly this) ──────
 
@@ -154,8 +154,8 @@ export async function overview(req: Request, res: Response, next: NextFunction) 
               name: true,
               status: true,
               priority: true,
-              progress: true,
               endDate: true,
+              subtasks: { select: { isDone: true } },
               client: { select: { name: true } },
             },
           })
@@ -368,7 +368,7 @@ export async function overview(req: Request, res: Response, next: NextFunction) 
             name: t.name,
             status: t.status,
             priority: t.priority,
-            progress: t.progress,
+            progress: computeProgress(t.status, t.subtasks),
             endDate: t.endDate,
             clientName: t.client.name,
           }))

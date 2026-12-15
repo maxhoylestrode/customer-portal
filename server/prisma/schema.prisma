@@ -254,7 +254,9 @@ model Project {
   priority    String    @default("normal")
   // website | maintenance | hosting | seo | design | other
   taskType    String    @default("other") @map("task_type")
-  // 0-100, set by staff with a slider
+  // DEPRECATED: no longer read or written. Progress is derived from status and
+  // subtasks (computeProgress in constants/tasks.ts). Column kept so existing
+  // data isn't touched.
   progress    Int       @default(0)
   startDate   DateTime? @map("start_date")
   endDate     DateTime? @map("end_date")
